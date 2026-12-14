@@ -807,7 +807,7 @@ async function segSticker(tok, k) {
       /* 開新小島前先問家長：老師可能還沒教到下一座島的內容 */
       if (got >= 3 && k.level === lv && lv < MAX_LEVEL && !k.hold[lv]) {
         const nx = LEVELS[lv + 1];
-        rt.innerHTML = `已經有 3 天拿到三顆星！可以前往下一座小島「${nx.icon} ${nx.name}」（${nx.skill}）了，要現在出發嗎？<span class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" id="lvgo">出發</button><button class="btn ghost sm" id="lvstay">再練一陣子</button></span>`;
+        rt.innerHTML = `已經有 3 天拿到三顆星！可以前往下一座小島「${nx.icon} ${nx.name}」（${nx.skill}）了，要現在出發嗎？<span class="lvq"><button id="lvgo">出發</button><button id="lvstay">再練一陣子</button></span>`;
         document.getElementById('lvgo').onclick = () => { k.level = lv + 1; leveled = true; save(); rt.textContent = `出發！明天開始練「${nx.name}」。`; };
         document.getElementById('lvstay').onclick = () => { k.hold[lv] = true; save(); rt.textContent = `好的，留在「${LEVELS[lv].name}」繼續練。準備好時，到家長模式按小朋友的「修改」，就可以選下一座島。`; };
       }
