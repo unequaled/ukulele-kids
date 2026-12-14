@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '0.4.2';
+const VERSION = '0.4.3';
 const KEY = 'ukulele_kids_v1';
 
 /* 頭像刻意避開弦的動物（狗、貓、魚、青蛙）和節奏動物（大象、兔子、烏龜），以免小朋友混淆 */
@@ -15,8 +15,8 @@ const STRINGS = [
   { note: 'E', hz: 329.63, color: '#8fce1e', ink: '#1d2b00', cname: '綠色', animal: '🐸', aname: '青蛙' },
   { note: 'A', hz: 440.00, color: '#e5484d', ink: '#fff', cname: '紅色', animal: '🦀', aname: '螃蟹' },
 ];
-/* 老師貼的數字貼紙（簡譜 1–6）預設位置：[弦, 格]，0 格＝不按 */
-const DEFAULT_NOTES = { 1: [1, 0], 2: [1, 2], 3: [2, 0], 4: [2, 1], 5: [2, 3], 6: [3, 0] };
+/* 老師貼的數字貼紙（簡譜 1–7）預設位置：[弦, 格]，0 格＝不按 */
+const DEFAULT_NOTES = { 1: [1, 0], 2: [1, 2], 3: [2, 0], 4: [2, 1], 5: [2, 3], 6: [3, 0], 7: [3, 2] };
 const OPEN = STRINGS.map(s => s.hz);
 const CHORD_C = [392.00, 261.63, 329.63, 523.25];
 
@@ -52,6 +52,10 @@ function normalize(d) {
       n: Number.isInteger(k.n) && k.n >= 0 ? k.n : 0,
       rhythm: { lv: Math.min(5, Math.max(0, (k.rhythm && k.rhythm.lv) | 0)), streak: Math.max(0, (k.rhythm && k.rhythm.streak) | 0) },
       solfa: { step: Math.min(3, Math.max(0, (k.solfa && k.solfa.step) | 0)), ok: Math.max(0, (k.solfa && k.solfa.ok) | 0) },
+      /* 唱唱彈彈：這一輪已經彈過的歌（每座島分開記），全部彈過才重新一輪 */
+      songs: Object.fromEntries(Object.entries(k.songs && typeof k.songs === 'object' ? k.songs : {}).filter(([a, b]) => /^\d$/.test(a) && Array.isArray(b)).map(([a, b]) => [a, b.filter(x => typeof x === 'string').slice(0, 20)])),
+      /* 家長選了「再練一陣子」的小島，之後不再每天問 */
+      hold: Object.fromEntries(Object.entries(k.hold && typeof k.hold === 'object' ? k.hold : {}).filter(([a, b]) => /^\d$/.test(a) && b === true)),
       stage: Object.fromEntries(Object.entries(!old && k.stage && typeof k.stage === 'object' ? k.stage : {}).filter(([a, b]) => /^\d$/.test(a) && [0, 1, 2].includes(b))),
     };
   });
@@ -61,7 +65,7 @@ function normalize(d) {
   o.settings.split = !!s.split;
   o.settings.voice = s.voice === true;
   o.settings.maxNum = [4, 5, 6].includes(s.maxNum) ? s.maxNum : 4;
-  for (let n = 1; n <= 6; n++) { const p = s.notes && s.notes[n]; if (Array.isArray(p) && [0, 1, 2, 3].includes(p[0]) && Number.isInteger(p[1]) && p[1] >= 0 && p[1] <= 7) o.settings.notes[n] = [p[0], p[1]]; }
+  for (let n = 1; n <= 7; n++) { const p = s.notes && s.notes[n]; if (Array.isArray(p) && [0, 1, 2, 3].includes(p[0]) && Number.isInteger(p[1]) && p[1] >= 0 && p[1] <= 7) o.settings.notes[n] = [p[0], p[1]]; }
   Object.assign(o.meta, d.meta && typeof d.meta === 'object' ? d.meta : {});
   return o;
 }
@@ -205,7 +209,7 @@ function neckSVG(o) {
   });
   /* 和弦的圓點只用顏色，不寫數字：數字只留給老師的 Do Re Mi 貼紙 */
   dots.forEach(([st, f]) => { s += `<circle cx="${xs[st]}" cy="${top + (f - .5) * fh}" r="22" fill="${STRINGS[st].color}" stroke="#fff" stroke-width="5"/>`; });
-  if (o.stickers) for (let n = 1; n <= 6; n++) {
+  if (o.stickers) for (let n = 1; n <= 7; n++) {
     const [st, f] = DB.settings.notes[n], cy = f === 0 ? top - 30 : top + (f - .5) * fh, on = o.hiNum === n, c = STRINGS[st];
     s += `<circle cx="${xs[st]}" cy="${cy}" r="${on ? 25 : 18}" fill="${c.color}" stroke="${on ? '#ff9f1c' : '#fff'}" stroke-width="${on ? 7 : 3}" opacity="${o.hiNum && !on ? .45 : 1}"/><text x="${xs[st]}" y="${cy + (on ? 11 : 8)}" font-size="${on ? 30 : 22}" font-weight="900" text-anchor="middle" fill="${c.ink}" opacity="${o.hiNum && !on ? .45 : 1}">${n}</text>`;
   }
@@ -543,7 +547,7 @@ async function segBeat(tok, k, n) {
 }
 
 /* ---------- 數字 Do Re Mi（老師貼的貼紙） ---------- */
-const SOLFA = ['', 'Do', 'Re', 'Mi', 'Fa', 'Sol', 'La'], NUM_ZH = ['', '一', '二', '三', '四', '五', '六'];
+const SOLFA = ['', 'Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'], NUM_ZH = ['', '一', '二', '三', '四', '五', '六', '七'];
 const noteHz = n => { const [s, f] = DB.settings.notes[n]; return STRINGS[s].hz * Math.pow(2, f / 12); };
 const numBadge = (n, cls) => { const st = STRINGS[DB.settings.notes[n][0]]; return `<span class="num ${cls || ''}" style="background:${st.color};color:${st.ink}">${n}</span>`; };
 const maxNum = () => DB.settings.maxNum;
@@ -665,8 +669,9 @@ async function segSkill(tok, k, n) {
 }
 
 /* ---------- 4. 唱唱彈彈：有時間才進來 ---------- */
-/* 出發島：數字歌，[數字, 拍數]；max＝這首歌用到的最大數字 */
+/* 出發島：數字歌，[數字, 拍數]；max＝這首歌用到的最大數字；always＝家長指定要練，不管「老師教到數字幾」都會出現 */
 const NUM_SONGS = [
+  { name: '王老先生', icon: '👴', max: 7, always: true, notes: [[5, 1], [5, 1], [5, 1], [2, 1], [3, 1], [3, 1], [2, 2], [7, 1], [7, 1], [6, 1], [6, 1], [5, 4]] },
   { name: '瑪莉有隻小綿羊', icon: '🐑', max: 3, notes: [[3, 1], [2, 1], [1, 1], [2, 1], [3, 1], [3, 1], [3, 2], [2, 1], [2, 1], [2, 2], [3, 1], [3, 1], [3, 2]] },
   { name: '熱十字麵包', icon: '🥐', max: 3, notes: [[3, 1], [2, 1], [1, 2], [3, 1], [2, 1], [1, 2], [1, 1], [1, 1], [2, 1], [2, 1], [3, 1], [2, 1], [1, 2]] },
   { name: '樓梯歌', icon: '🪜', max: 4, notes: [[1, 1], [2, 1], [3, 1], [4, 1], [4, 1], [3, 1], [2, 1], [1, 1], [1, 1], [3, 1], [2, 1], [4, 1], [3, 1], [2, 1], [1, 2]] },
@@ -747,17 +752,21 @@ async function playSong(tok, song, mode) {
   await sleep(tok, spb * 1200);
 }
 async function segSong(tok, k, timeIsUp) {
-  const numbers = k.level === 0, menu = numbers ? NUM_SONGS.filter(s => s.max <= maxNum()) : SONG_MENU[k.level].map(id => SONGS.find(s => s.id === id));
+  const numbers = k.level === 0, menu = numbers ? NUM_SONGS.filter(s => s.always || s.max <= maxNum()) : SONG_MENU[k.level].map(id => SONGS.find(s => s.id === id));
+  /* 一輪最多 6 首，全部列出來；彈過的變灰，這一輪都彈過才重新開始，避免天天選同一首 */
+  const group = menu.slice(0, 6), played = () => (k.songs[k.level] || []).filter(n => group.some(s => s.name === n));
   show(big('🎵')); ding([659, 784, 988, 1175]);
   await tell(tok, numbers ? '還有時間！來唱唱彈彈，用數字彈一首歌。' : `還有時間！來唱唱彈彈，用${LEVELS[k.level].say}伴奏。`);
   let i = 0;
   while (i < 4 && !(i > 0 && timeIsUp())) {
     setRounds(i + 1, i);
-    const opts = [0, 1, 2].map(j => menu[(k.n + i + j) % menu.length]).filter((s, j, a) => a.indexOf(s) === j); let song = null;
-    show(`<div class="choice">${opts.map((s, j) => `<button data-s="${j}"><span>${s.icon}</span></button>`).join('')}</div>`);
-    stage().querySelectorAll('[data-s]').forEach(b => b.onclick = () => { song = opts[+b.dataset.s]; ding(); });
-    say('想彈哪一首？選一個！');
-    if (!await until(tok, () => song, 20000)) song = opts[0];
+    if (played().length >= group.length) k.songs[k.level] = [];
+    const done = played(), left = group.filter(s => !done.includes(s.name)); let song = null;
+    show(`<div class="choice">${group.map((s, j) => `<button data-s="${j}" ${done.includes(s.name) ? 'disabled class="used"' : ''}><span>${s.icon}</span></button>`).join('')}</div>`);
+    stage().querySelectorAll('[data-s]:not([disabled])').forEach(b => b.onclick = () => { song = group[+b.dataset.s]; ding(); });
+    say(done.length ? '想彈哪一首？灰色的已經彈過了，選一首還沒彈的！' : '想彈哪一首？選一個！');
+    if (!await until(tok, () => song, 20000)) song = left[0];
+    k.songs[k.level] = [...played(), song.name]; save();
     if (numbers) await numberSong(tok, song);
     else {
       const mode = SONG_MODES[(k.n + i) % SONG_MODES.length];
@@ -795,7 +804,14 @@ async function segSticker(tok, k) {
       const got = threeStarDays(k, lv), rt = document.getElementById('rt');
       /* 三顆星：同一座島先從「學」進到「練」、再到「挑戰」；累積 3 天三顆星就開下一座島 */
       if (n === 3 && !staged && (k.stage[lv] || 0) < 2) { k.stage[lv] = (k.stage[lv] || 0) + 1; staged = true; }
-      if (got >= 3 && k.level === lv && lv < MAX_LEVEL) { k.level = lv + 1; leveled = true; rt.textContent = `已經有 3 天拿到三顆星，下一座小島「${LEVELS[lv + 1].name}」打開了！`; }
+      /* 開新小島前先問家長：老師可能還沒教到下一座島的內容 */
+      if (got >= 3 && k.level === lv && lv < MAX_LEVEL && !k.hold[lv]) {
+        const nx = LEVELS[lv + 1];
+        rt.innerHTML = `已經有 3 天拿到三顆星！可以前往下一座小島「${nx.icon} ${nx.name}」（${nx.skill}）了，要現在出發嗎？<span class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" id="lvgo">出發</button><button class="btn ghost sm" id="lvstay">再練一陣子</button></span>`;
+        document.getElementById('lvgo').onclick = () => { k.level = lv + 1; leveled = true; save(); rt.textContent = `出發！明天開始練「${nx.name}」。`; };
+        document.getElementById('lvstay').onclick = () => { k.hold[lv] = true; save(); rt.textContent = `好的，留在「${LEVELS[lv].name}」繼續練。準備好時，到家長模式按小朋友的「修改」，就可以選下一座島。`; };
+      }
+      else if (got >= 3 && k.level === lv && lv < MAX_LEVEL) rt.textContent = `已評分。留在「${LEVELS[lv].name}」繼續練；準備好時到家長模式按「修改」選下一座島。`;
       else rt.textContent = `已評分。${staged ? `明天進入「${STAGE_NAMES[k.stage[lv]]}」階段。` : ''}${lv < MAX_LEVEL ? `三顆星的天數：${got} / 3，滿 3 天就會打開下一座小島。` : ''}`;
       save();
     }, 600); };
@@ -848,9 +864,9 @@ function vParent() {
   <h2>說明的方式</h2><div class="card"><div class="seg" id="vc"><button data-v="0" class="${s.voice ? '' : 'sel'}">顯示文字，家長唸</button><button data-v="1" class="${s.voice ? 'sel' : ''}">語音朗讀</button></div>
    <p class="small" style="margin:10px 0 0">每一步的說明都會顯示在練習畫面下方。iPad 開著麥克風時，內建語音可能會斷斷續續；遇到這種情況請選「顯示文字，家長唸」。</p></div>
   <h2>老師教到數字幾</h2><div class="card"><div class="seg" id="mx">${[4, 5, 6].map(n => `<button data-x="${n}" class="${s.maxNum === n ? 'sel' : ''}">1 到 ${n}</button>`).join('')}</div>
-   <p class="small" style="margin:10px 0 0">數字練習和數字歌只會出現到這個數字。老師教了新的數字再往上調。</p></div>
-  <h2>數字貼紙的位置（Do Re Mi）</h2><div class="card"><p class="small" style="margin-top:0">老師在琴上貼的數字 1–6。預設是最常見的位置，和老師貼的不一樣時再改。「不按」代表貼在琴頭、直接撥空弦。</p>
-   ${[1, 2, 3, 4, 5, 6].map(n => `<div class="row" style="margin:6px 0"><span class="num" style="background:${STRINGS[s.notes[n][0]].color};color:${STRINGS[s.notes[n][0]].ink}">${n}</span>
+   <p class="small" style="margin:10px 0 0">數字練習和數字歌只會出現到這個數字。老師教了新的數字再往上調。（王老先生是指定練習的歌，一定會出現）</p></div>
+  <h2>數字貼紙的位置（Do Re Mi）</h2><div class="card"><p class="small" style="margin-top:0">老師在琴上貼的數字 1–7。預設是最常見的位置，和老師貼的不一樣時再改。「不按」代表貼在琴頭、直接撥空弦。</p>
+   ${[1, 2, 3, 4, 5, 6, 7].map(n => `<div class="row" style="margin:6px 0"><span class="num" style="background:${STRINGS[s.notes[n][0]].color};color:${STRINGS[s.notes[n][0]].ink}">${n}</span>
     <select data-ns="${n}">${STRINGS.map((st, i) => `<option value="${i}" ${s.notes[n][0] === i ? 'selected' : ''}>${st.cname}${st.aname}弦（${st.note}）</option>`).join('')}</select>
     <select data-nf="${n}">${[0, 1, 2, 3, 4, 5].map(f => `<option value="${f}" ${s.notes[n][1] === f ? 'selected' : ''}>${f ? `第 ${f} 格` : '不按'}</option>`).join('')}</select></div>`).join('')}
    <button class="btn ghost sm" id="nr" style="margin-top:8px">恢復預設</button></div>
@@ -950,7 +966,7 @@ function vEdit() {
   b('sv').onclick = () => {
     const name = b('nm').value.trim().slice(0, 12); if (!name) { toast('請輸入名字或小名'); return; }
     if (cur) { cur.name = name; cur.animal = animal; cur.level = level; }
-    else { const tint = TINTS.find(t => !DB.kids.some(k => k.tint === t)) || TINTS[DB.kids.length % TINTS.length]; DB.kids.push({ id: 'k' + Date.now().toString(36), name, animal, tint, createdAt: new Date().toISOString(), level, days: {}, stars: {}, n: 0, rhythm: { lv: 0, streak: 0 }, warm: { lv: 0, ok: 0 }, solfa: { step: 0, ok: 0 }, stage: {} }); }
+    else { const tint = TINTS.find(t => !DB.kids.some(k => k.tint === t)) || TINTS[DB.kids.length % TINTS.length]; DB.kids.push({ id: 'k' + Date.now().toString(36), name, animal, tint, createdAt: new Date().toISOString(), level, days: {}, stars: {}, n: 0, rhythm: { lv: 0, streak: 0 }, warm: { lv: 0, ok: 0 }, solfa: { step: 0, ok: 0 }, songs: {}, hold: {}, stage: {} }); }
     save(); go('parent');
   };
   if (cur) b('dl').onclick = () => { if (confirm(`確定刪除「${cur.name}」嗎？這位小朋友的紀錄會一起刪除，無法復原。`)) { DB.kids = DB.kids.filter(k => k.id !== cur.id); save(); go('parent'); } };
